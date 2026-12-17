@@ -130,6 +130,14 @@ function validateConfig(config) {
   const maxConcurrent = Number(config.maxConcurrent ?? 1);
   const requestTimeoutMs = Number(config.requestTimeoutMs ?? 120_000);
   const port = Number(config.port ?? 8787);
+  const bindHost = String(config.bindHost ?? "0.0.0.0");
+  const executionClass = config.executionClass === "simulated" ? "simulated" : "live";
+  if (config.executionClass && config.executionClass !== "live" && config.executionClass !== "simulated") {
+    throw new Error("AVEIRO_EXECUTION_CLASS must be live or simulated.");
+  }
+  if (!["0.0.0.0", "127.0.0.1", "::1"].includes(bindHost)) {
+    throw new Error("AVEIRO_BIND_HOST must be 0.0.0.0, 127.0.0.1 or ::1.");
+  }
 
   if (!Number.isInteger(heartbeatIntervalMs) || heartbeatIntervalMs < 10_000 || heartbeatIntervalMs > 120_000) {
     throw new Error("AVEIRO_HEARTBEAT_INTERVAL_MS must be between 10000 and 120000.");
@@ -155,6 +163,8 @@ function validateConfig(config) {
     maxConcurrent,
     requestTimeoutMs,
     port,
+    bindHost,
+    executionClass,
     usageReporting: config.usageReporting === true,
     maxBodyBytes: 100_000
   };
@@ -179,6 +189,8 @@ export function loadConfig(env = process.env) {
     maxConcurrent: env.AVEIRO_NODE_MAX_CONCURRENT || "1",
     requestTimeoutMs: env.AVEIRO_NODE_REQUEST_TIMEOUT_MS || "120000",
     port: env.PORT || "8787",
+    bindHost: env.AVEIRO_BIND_HOST || "0.0.0.0",
+    executionClass: env.AVEIRO_EXECUTION_CLASS || "live",
     usageReporting: String(env.AVEIRO_NODE_USAGE_REPORTING || "").toLowerCase() === "true"
   });
 }
@@ -324,6 +336,7 @@ export function createProviderNodeServer(inputConfig) {
         nodeId: config.nodeId,
         protocolVersion: 1,
         runtime: "openai-compatible-http",
+        executionClass: config.executionClass,
         models: [...config.allowedModels],
         activeJobs,
         maxConcurrent: config.maxConcurrent
@@ -507,6 +520,7 @@ export function createProviderNodeServer(inputConfig) {
       activeJobs,
       maxConcurrent: config.maxConcurrent,
       runtime: "openai-compatible-http",
+      executionClass: config.executionClass,
       runtimeStatus: models.length > 0 ? "ready" : "unavailable"
     };
   };
@@ -518,8 +532,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const config = loadConfig();
     const server = createProviderNodeServer(config);
-    server.listen(config.port, "0.0.0.0", () => {
-      process.stdout.write("Aveiro Provider Node listening on port " + config.port + "\n");
+    server.listen(config.port, config.bindHost, () => {
+      process.stdout.write("Aveiro Provider Node listening on " + config.bindHost + ":" + config.port + "\n");
       if (config.controlPlaneUrl) {
         const heartbeat = startControlPlaneHeartbeat({
           controlPlaneUrl: config.controlPlaneUrl,

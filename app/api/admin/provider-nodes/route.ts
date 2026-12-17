@@ -65,15 +65,19 @@ export async function POST(request: Request) {
   try {
     const body = await readBody(request);
     const label = typeof body.label === "string" ? body.label.trim() : "";
-    const baseUrl = typeof body.endpointUrl === "string" ? body.endpointUrl.trim() : "";
+    const transport = body.transport === "outbound" ? "outbound" : "https";
+    const baseUrl = transport === "outbound"
+      ? "outbound://pull"
+      : (typeof body.endpointUrl === "string" ? body.endpointUrl.trim() : "");
     const allowedModels = body.allowedModels;
     if (!label || label.length > 80 || !baseUrl || !Array.isArray(allowedModels)) {
-      return Response.json({ error: "Provide a node label, HTTPS endpointUrl and allowedModels array." }, { status: 400 });
+      return Response.json({ error: "Provide a node label, HTTPS endpointUrl or transport=outbound, and an allowedModels array." }, { status: 400 });
     }
     const created = await createProviderNode({
       label,
       baseUrl,
-      allowedModels: allowedModels as string[]
+      allowedModels: allowedModels as string[],
+      transport
     });
     return Response.json({
       node: created.node,
@@ -82,7 +86,8 @@ export async function POST(request: Request) {
       setup: {
         AVEIRO_NODE_ID: created.node.nodeId,
         AVEIRO_NODE_SECRET: created.secret,
-        AVEIRO_ALLOWED_MODELS: created.node.allowedModels.join(",")
+        AVEIRO_ALLOWED_MODELS: created.node.allowedModels.join(","),
+        AVEIRO_WORKER_TRANSPORT: created.node.baseUrl === "outbound://pull" ? "outbound" : "inbound"
       }
     }, {
       status: 201,

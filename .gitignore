@@ -6,3 +6,7 @@ out
 .env.*.local
 .DS_Store
 *.log
+community-worker/models/
+*.partial
+tsconfig.tsbuildinfo
+

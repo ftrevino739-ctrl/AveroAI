@@ -63,5 +63,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:provider-node
+      - run: npm run test:worker
+      - run: npm run test:outbound
       - run: npm run build
       - run: docker build -t averoai:ci .

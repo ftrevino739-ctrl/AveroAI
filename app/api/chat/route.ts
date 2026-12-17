@@ -12,34 +12,17 @@ import {
   getCanonicalAuthOrigin
 } from "@/lib/auth-security";
 import { NextRequest } from "next/server";
-import { models, type ProviderId, COMMUNITY_MODEL_PREFIX } from "@/lib/models";
+import { COMMUNITY_MODEL_PREFIX } from "@/lib/models";
 import { consumeChatRateLimit, reserveProviderNodeForModel, type ProviderNodeReservation } from "@/lib/provider-registry";
 import type { CommunityNodeConfig } from "@/lib/community-node";
-import {
-  communityNodeEndpoint,
-  getCommunityNodeConfig,
-  signCommunityNodeRequest
-} from "@/lib/community-node";
+import { getCommunityNodeConfig } from "@/lib/community-node";
+import { openCommunityInference } from "@/lib/community-dispatch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 180;
 
 type Message = { role: "system" | "user" | "assistant"; content: string };
-function ready(id: ProviderId, communityConfigured: boolean) {
-  if (id === "community") return communityConfigured;
-  const env: Record<Exclude<ProviderId, "community">, string | undefined> = {
-    openai: process.env.OPENAI_API_KEY,
-    anthropic: process.env.ANTHROPIC_API_KEY,
-    google: process.env.GOOGLE_API_KEY,
-    openrouter: process.env.OPENROUTER_API_KEY,
-    custom: process.env.CUSTOM_API_KEY
-  };
-  return Boolean(env[id] && (
-    id !== "custom" ||
-    (process.env.CUSTOM_BASE_URL && process.env.CUSTOM_MODEL_ID)
-  ));
-}
 
 function error(message: string, status: number) {
   return Response.json(
@@ -170,21 +153,8 @@ export async function POST(request: NextRequest) {
         }
       : undefined;
 
-  const customModel = process.env.CUSTOM_MODEL_ID && modelId === process.env.CUSTOM_MODEL_ID
-    ? {
-        id: modelId,
-        name: process.env.CUSTOM_MODEL_NAME || "Custom model",
-        provider: "Custom endpoint",
-        providerId: "custom" as const,
-        description: "OpenAI-compatible custom model",
-        category: "Open" as const,
-        context: "Provider defined"
-      }
-    : undefined;
-
-  const model = communityModel || models.find((item) => item.id === modelId) || customModel;
-  if (!model) return error("Modelo no reconocido.", 400);
-  if (model.providerId !== "community" || !dynamicCommunityModelId) {
+  const model = communityModel;
+  if (!model || !dynamicCommunityModelId) {
     return error("Aveiro solo acepta inferencia de modelos open-weight mediante nodos comunitarios aprobados. Los proveedores propietarios y endpoints externos están deshabilitados.", 403);
   }
 
@@ -230,12 +200,8 @@ export async function POST(request: NextRequest) {
     await dynamicReservation.release().catch(() => {});
   };
 
-  if (!ready(model.providerId, Boolean(communityConfig || dynamicReservation))) {
-    await releaseReservation();
-    return error(
-      `Configura el acceso autorizado de ${model.provider} en las variables privadas del servidor.`,
-      503
-    );
+  if (!dynamicReservation) {
+    return error("No hay un nodo comunitario configurado o disponible.", 503);
   }
 
   // The monthly account allowance is reserved before any remote inference.
@@ -298,13 +264,13 @@ export async function POST(request: NextRequest) {
 
   const signal = AbortSignal.any([
     request.signal,
-    AbortSignal.timeout(model.providerId === "community" ? 150_000 : 90_000)
+    AbortSignal.timeout(150_000)
   ]);
 
   try {
-    let upstream: Response;
-
-    if (model.providerId === "community") {
+    let upstream: Response | undefined;
+    const excluded: string[] = [];
+    for (let attempt = 0; attempt < 2; attempt += 1) {
       const activeCommunityConfig: CommunityNodeConfig | null = dynamicReservation
         ? {
             nodeId: dynamicReservation.nodeId,
@@ -318,110 +284,38 @@ export async function POST(request: NextRequest) {
         await releaseReservation();
         return error("No hay un nodo comunitario configurado o disponible.", 503);
       }
-      const path = "/v1/node/infer";
-      const requestBody = JSON.stringify({
-        requestId,
-        modelId: model.id,
-        messages: cleanMessages
-      });
-      const signedHeaders = signCommunityNodeRequest(
-        activeCommunityConfig,
-        "POST",
-        path,
-        requestBody
-      );
-
       if (signal.aborted) {
         await finalizeRequestQuota("released");
         await releaseReservation();
         return error("La solicitud se canceló antes de enviarse al nodo.", 499);
       }
       dispatchAttempted = true;
-      upstream = await fetch(communityNodeEndpoint(activeCommunityConfig, path), {
-        method: "POST",
-        signal,
-        redirect: "error",
-        headers: {
-          ...signedHeaders,
-          "Content-Type": "application/json",
-          "Accept": "text/event-stream"
-        },
-        body: requestBody
+      upstream = await openCommunityInference({
+        config: activeCommunityConfig,
+        requestId,
+        messages: cleanMessages,
+        signal
       });
-    } else if (model.providerId === "anthropic") {
-      const system = messages
-        .filter((message) => message.role === "system")
-        .map((message) => message.content)
-        .join("\n\n");
-      upstream = await fetch("https://api.anthropic.com/v1/messages", {
-        method: "POST",
-        signal,
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": process.env.ANTHROPIC_API_KEY!,
-          "anthropic-version": "2023-06-01"
-        },
-        body: JSON.stringify({
-          model: model.id,
-          max_tokens: 4096,
-          stream: true,
-          messages: cleanMessages
-            .filter((message) => message.role !== "system")
-            .map((message) => ({ role: message.role, content: message.content })),
-          ...(system ? { system } : {})
-        })
-      });
-    } else {
-      const configs: Record<string, { url: string; key: string }> = {
-        openai: {
-          url: "https://api.openai.com/v1/chat/completions",
-          key: process.env.OPENAI_API_KEY!
-        },
-        google: {
-          url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-          key: process.env.GOOGLE_API_KEY!
-        },
-        openrouter: {
-          url: "https://openrouter.ai/api/v1/chat/completions",
-          key: process.env.OPENROUTER_API_KEY!
-        }
-      };
-      const cfg = configs[model.providerId] || {
-        url: `${process.env.CUSTOM_BASE_URL!.replace(/\/$/, "")}/chat/completions`,
-        key: process.env.CUSTOM_API_KEY!
-      };
-      let endpoint: URL;
+      if (upstream.ok && upstream.body) break;
+      const retryable = upstream.status === 502 || upstream.status === 503 || upstream.status === 504;
+      await upstream.body?.cancel().catch(() => {});
+      if (!retryable || attempt === 1 || !dynamicReservation) break;
+      excluded.push(dynamicReservation.nodeId);
+      await releaseReservation();
+      reservationReleased = false;
       try {
-        endpoint = new URL(cfg.url);
+        dynamicReservation = await reserveProviderNodeForModel(dynamicCommunityModelId, {
+          excludeNodeIds: excluded
+        });
       } catch {
-        return error("CUSTOM_BASE_URL no es una URL válida.", 500);
+        return error("El registro de nodos comunitarios no está disponible.", 503);
       }
-      if (
-        endpoint.protocol !== "https:" &&
-        endpoint.hostname !== "localhost" &&
-        endpoint.hostname !== "127.0.0.1"
-      ) {
-        return error("El endpoint personalizado debe usar HTTPS.", 500);
-      }
-      upstream = await fetch(cfg.url, {
-        method: "POST",
-        signal,
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${cfg.key}`,
-          ...(model.providerId === "openrouter"
-            ? {
-                "HTTP-Referer": process.env.APP_URL || "http://localhost:3000",
-                "X-Title": "Aveiro.ai"
-              }
-            : {})
-        },
-        body: JSON.stringify({
-          model: model.id,
-          messages: cleanMessages,
-          stream: true
-        })
-      });
+    }
+
+    if (!upstream) {
+      await finalizeRequestQuota("released");
+      await releaseReservation();
+      return error("No hay un nodo comunitario configurado o disponible.", 503);
     }
 
     if (!upstream.ok) {
@@ -485,9 +379,7 @@ export async function POST(request: NextRequest) {
               currentEvent = "message";
               return;
             }
-            const chunk = model.providerId === "anthropic"
-              ? (parsed.type === "content_block_delta" ? parsed.delta?.text || "" : "")
-              : parsed.choices?.[0]?.delta?.content;
+            const chunk = parsed.choices?.[0]?.delta?.content;
             if (typeof chunk === "string" && chunk) controller.enqueue(encoder.encode(chunk));
           } catch {
             // Ignore malformed SSE data and untrusted usage extensions.

@@ -244,6 +244,7 @@ test("reports only approved models actually advertised by the inference runtime"
     activeJobs: 0,
     maxConcurrent: 2,
     runtime: "openai-compatible-http",
+    executionClass: "live",
     runtimeStatus: "ready"
   });
 });

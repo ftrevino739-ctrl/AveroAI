@@ -1,4 +1,5 @@
 import { COMMUNITY_MODEL_PREFIX } from "@/lib/models";
+import { describeLiveCommunityModel } from "@/lib/community-model-catalog";
 import { getAvailableCommunityModels } from "@/lib/provider-registry";
 
 export const runtime = "nodejs";
@@ -19,16 +20,14 @@ export async function GET() {
     // An unavailable registry means no models are currently selectable.
   }
 
-  const models = modelIds.map((modelId) => ({
-    id: COMMUNITY_MODEL_PREFIX + modelId,
-    name: modelId,
-    provider: "Aveiro Community Compute",
-    providerId: "community" as const,
-    description: "Open-weight model running on an approved, live Aveiro community GPU node",
-    category: "Open" as const,
-    context: "Runtime dependent",
-    configured: true
-  }));
+  const models = modelIds.map((modelId) => {
+    const described = describeLiveCommunityModel(modelId);
+    return {
+      ...described,
+      id: COMMUNITY_MODEL_PREFIX + modelId,
+      configured: true
+    };
+  });
 
   return Response.json({
     inferencePolicy: "open-weights-community-only",
