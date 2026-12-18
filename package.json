@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "export:pages": "node scripts/export-static.mjs",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -13,7 +14,7 @@
     "test:outbound": "NODE_ENV=test tsx --test --test-concurrency=1 lib/outbound-jobs.test.ts lib/platform-policy.test.ts",
     "test:identity-store": "tsx --test lib/identity-store.test.ts",
     "test:session-store": "tsx --test lib/session-store.test.ts",
-    "test:auth-security": "tsx --test lib/auth-security.test.ts lib/mail.test.ts",
+    "test:auth-security": "tsx --test lib/auth-security.test.ts lib/mail.test.ts lib/browser-cors.test.ts lib/public-api.test.ts",
     "test:quota-store": "tsx --test lib/quota-store.test.ts",
     "test:provider-usage": "tsx --test lib/provider-usage.test.ts lib/provider-usage-store.test.ts",
     "test:readiness-config": "tsx --test lib/readiness-config.test.ts"

@@ -8,6 +8,7 @@ import {
   getCanonicalAuthOrigin,
   isTrustedOrigin
 } from "@/lib/auth-security";
+import { withBrowserCors } from "@/lib/browser-cors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ function fail(message: string, status: number) {
   });
 }
 
-export async function POST(request: NextRequest) {
+async function logout(request: NextRequest) {
   try {
     getCanonicalAuthOrigin();
   } catch {
@@ -50,3 +51,6 @@ export async function POST(request: NextRequest) {
     return fail("No se pudo cerrar la sesión. Inténtalo de nuevo.", 503);
   }
 }
+
+export const POST = withBrowserCors(logout);
+export const OPTIONS = withBrowserCors(async () => new Response(null, { status: 204 }));

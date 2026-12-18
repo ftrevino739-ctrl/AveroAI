@@ -6,6 +6,7 @@ import {
   SESSION_COOKIE_NAME,
   clearSessionCookieHeaders
 } from "@/lib/auth-security";
+import { withBrowserCors } from "@/lib/browser-cors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ function unauthorized(clear = false) {
   return Response.json({ authenticated: false }, { status: 401, headers });
 }
 
-export async function GET(request: NextRequest) {
+async function getSession(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!token) return unauthorized();
 
@@ -43,3 +44,6 @@ export async function GET(request: NextRequest) {
     });
   }
 }
+
+export const GET = withBrowserCors(getSession);
+export const OPTIONS = withBrowserCors(async () => new Response(null, { status: 204 }));

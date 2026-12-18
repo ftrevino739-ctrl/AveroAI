@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import { getCanonicalAuthOrigin } from "./auth-security";
+import { getCanonicalAuthOrigin, getPublicBasePath } from "./auth-security";
 
 type SmtpConfig = {
   host: string;
@@ -31,11 +31,12 @@ function smtpConfig(env: NodeJS.ProcessEnv = process.env): SmtpConfig {
 export function assertMagicLinkMailConfigured(env: NodeJS.ProcessEnv = process.env): void {
   getCanonicalAuthOrigin(env);
   smtpConfig(env);
+  getPublicBasePath(env);
 }
 
 export function buildMagicLinkUrl(token: string, env: NodeJS.ProcessEnv = process.env): string {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("Magic-link token is invalid.");
-  return getCanonicalAuthOrigin(env) + "/auth#aveiro_magic=" + encodeURIComponent(token);
+  return getCanonicalAuthOrigin(env) + getPublicBasePath(env) + "/auth#aveiro_magic=" + encodeURIComponent(token);
 }
 
 function escapeHtml(value: string): string {

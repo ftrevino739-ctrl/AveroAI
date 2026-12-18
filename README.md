@@ -78,6 +78,21 @@ La primera ruta de staging preparada es **Vercel + Upstash Redis REST + PostgreS
 
 Guía de aprovisionamiento de PostgreSQL, Redis, SMTP, configuración de secretos y verificación: [Infrastructure Bootstrap](docs/deployment/INFRASTRUCTURE-BOOTSTRAP.md). Ninguna cuenta, base de datos, dominio, servicio de correo ni GPU se ha creado automáticamente: esos recursos pertenecen al administrador y se configuran desde los paneles oficiales. El Dockerfile existente se conserva para desplegar en otros proveedores de contenedores.
 
+## Frontend público en GitHub Pages
+
+GitHub Pages solo publica el frontend estático. No ejecuta rutas de API, Redis, PostgreSQL ni inferencia. El workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) exporta la interfaz con `basePath` `/AveroAI` y la publica en la rama `gh-pages` en cada actualización de `feature/aveiro-community-compute-foundation`.
+
+La URL prevista es `https://ftrevino739-ctrl.github.io/AveroAI/`. El navegador llama al backend mediante `NEXT_PUBLIC_AVERO_API_URL` (por defecto `https://avero-ai-vert.vercel.app`, o la variable de repositorio `AVERO_API_URL`). No se incrustan secretos en el JavaScript público.
+
+Para que el sitio estático pueda leer el catálogo y mantener la sesión, el backend de Vercel necesita, además del resto de variables privadas:
+
+- `AVEIRO_TRUSTED_BROWSER_ORIGINS=https://ftrevino739-ctrl.github.io`
+- `AVEIRO_PUBLIC_BASE_PATH=/AveroAI` si los enlaces de acceso deben abrir GitHub Pages
+- `AVEIRO_AUTH_ORIGIN` con el origen HTTPS donde el usuario abre Aveiro
+- `AVEIRO_CROSS_SITE_COOKIES=true` solo si la interfaz y la API están en sitios distintos
+
+El despliegue de producción que hoy responde en `avero-ai-vert.vercel.app` es anterior a este contrato y no anuncia el catálogo comunitario. La vista previa de esta rama está protegida por Vercel Authentication, así que un navegador anónimo no puede usarla como API. Hasta desplegar este backend en una URL pública, la página de GitHub Pages carga la interfaz y muestra que el catálogo comunitario no está disponible. No simula respuestas de modelos.
+
 **Importante:** Vercel Hobby solo permite uso personal/no comercial. Antes de convertir Aveiro en un servicio comercial o público, hay que elegir un plan/host que autorice ese uso y definir presupuesto operativo. Upstash Free es para prototipos y tiene límites mensuales; no debe tratarse como infraestructura ilimitada.
 
 ## Provider Node comunitario (prototipo)
@@ -116,6 +131,7 @@ En producción, el gateway de chat requiere una sesión activa y una prueba CSRF
 - `npm run test:auth-security` — pruebas del origen canónico, cookies y construcción de enlaces.
 - `npm run test:readiness-config` — pruebas de configuración completa de producción.
 - `npm run build` — compilación de producción.
+- `npm run export:pages` — exportación estática del frontend para GitHub Pages, sin las rutas de API.
 - `npm start` — servidor de producción después de compilar.
 
 ## Docker

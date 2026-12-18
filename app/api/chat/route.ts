@@ -9,8 +9,10 @@ import {
   SESSION_COOKIE_NAME,
   CSRF_COOKIE_NAME,
   constantTimeTextEquals,
-  getCanonicalAuthOrigin
+  getCanonicalAuthOrigin,
+  isTrustedOrigin
 } from "@/lib/auth-security";
+import { withBrowserCors } from "@/lib/browser-cors";
 import { NextRequest } from "next/server";
 import { COMMUNITY_MODEL_PREFIX } from "@/lib/models";
 import { consumeChatRateLimit, reserveProviderNodeForModel, type ProviderNodeReservation } from "@/lib/provider-registry";
@@ -40,13 +42,16 @@ function accountAuthRequired(): boolean {
 async function requireAccountSession(request: NextRequest): Promise<{ accountId: string | null } | Response> {
   if (!accountAuthRequired()) return { accountId: null };
 
-  let expectedOrigin: string;
+  let expectedOriginConfigured = true;
   try {
-    expectedOrigin = getCanonicalAuthOrigin();
+    getCanonicalAuthOrigin();
   } catch {
+    expectedOriginConfigured = false;
+  }
+  if (!expectedOriginConfigured) {
     return error("El origen seguro de autenticación no está configurado.", 503);
   }
-  if (request.headers.get("origin") !== expectedOrigin) {
+  if (!isTrustedOrigin(request.headers.get("origin"))) {
     return error("Origen no autorizado.", 403);
   }
 
@@ -83,7 +88,7 @@ async function requireAccountSession(request: NextRequest): Promise<{ accountId:
   }
 }
 
-export async function POST(request: NextRequest) {
+async function postChat(request: NextRequest) {
   const forwarded = request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   let rateLimit: { allowed: boolean; remaining: number; retryAfterSeconds: number };
   try {
@@ -430,3 +435,6 @@ export async function POST(request: NextRequest) {
     return error("No se pudo completar la solicitud. Comprueba la conexión y la configuración del proveedor.", 502);
   }
 }
+
+export const POST = withBrowserCors(postChat);
+export const OPTIONS = withBrowserCors(async () => new Response(null, { status: 204 }));

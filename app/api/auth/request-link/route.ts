@@ -5,6 +5,7 @@ import { getIdentityPool } from "@/lib/postgres";
 import { consumeChatRateLimit } from "@/lib/provider-registry";
 import { assertMagicLinkMailConfigured, sendMagicLinkEmail } from "@/lib/mail";
 import { getCanonicalAuthOrigin, isTrustedOrigin } from "@/lib/auth-security";
+import { withBrowserCors } from "@/lib/browser-cors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +17,7 @@ function response(message: string, status: number) {
   });
 }
 
-export async function POST(request: NextRequest) {
+async function requestLink(request: NextRequest) {
   try {
     getCanonicalAuthOrigin();
   } catch {
@@ -90,3 +91,6 @@ export async function POST(request: NextRequest) {
     return response("El servicio de acceso no está disponible temporalmente.", 503);
   }
 }
+
+export const POST = withBrowserCors(requestLink);
+export const OPTIONS = withBrowserCors(async () => new Response(null, { status: 204 }));

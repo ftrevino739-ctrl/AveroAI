@@ -8,6 +8,7 @@ import {
   isTrustedOrigin,
   sessionCookieHeaders
 } from "@/lib/auth-security";
+import { withBrowserCors } from "@/lib/browser-cors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ function fail(message: string, status: number) {
   });
 }
 
-export async function POST(request: NextRequest) {
+async function verifyLink(request: NextRequest) {
   try {
     getCanonicalAuthOrigin();
   } catch {
@@ -59,9 +60,13 @@ export async function POST(request: NextRequest) {
     }
     return Response.json({
       authenticated: true,
+      csrfToken: created.csrfToken,
       user: { id: account.id, email: account.email }
     }, { status: 200, headers });
   } catch {
     return fail("El servicio de acceso no está disponible temporalmente.", 503);
   }
 }
+
+export const POST = withBrowserCors(verifyLink);
+export const OPTIONS = withBrowserCors(async () => new Response(null, { status: 204 }));

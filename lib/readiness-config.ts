@@ -1,4 +1,4 @@
-import { getCanonicalAuthOrigin } from "./auth-security";
+import { extraTrustedOrigins, getCanonicalAuthOrigin, getPublicBasePath } from "./auth-security";
 import { assertMagicLinkMailConfigured } from "./mail";
 
 const MAX_MONTHLY_REQUESTS = 1_000_000;
@@ -41,12 +41,23 @@ export function getReadinessConfigurationIssues(env: NodeJS.ProcessEnv = process
   try { getCanonicalAuthOrigin(env); originValid = true; }
   catch { issues.push("AVEIRO_AUTH_ORIGIN"); }
 
+  try { getPublicBasePath(env); }
+  catch { issues.push("AVEIRO_PUBLIC_BASE_PATH"); }
+
   if (originValid) {
     try { assertMagicLinkMailConfigured(env); }
-    catch { issues.push("AVEIRO_SMTP_HOST/PORT/USER/PASS/FROM"); }
+    catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      if (!message.includes("AVEIRO_PUBLIC_BASE_PATH")) issues.push("AVEIRO_SMTP_HOST/PORT/USER/PASS/FROM");
+    }
   } else if (!env.AVEIRO_SMTP_HOST || !env.AVEIRO_SMTP_USER ||
       !env.AVEIRO_SMTP_PASS || !env.AVEIRO_SMTP_FROM) {
     issues.push("AVEIRO_SMTP_HOST/PORT/USER/PASS/FROM");
+  }
+
+  if (extraTrustedOrigins(env).invalid) issues.push("AVEIRO_TRUSTED_BROWSER_ORIGINS");
+  if (env.AVEIRO_CROSS_SITE_COOKIES && env.AVEIRO_CROSS_SITE_COOKIES !== "true" && env.AVEIRO_CROSS_SITE_COOKIES !== "false") {
+    issues.push("AVEIRO_CROSS_SITE_COOKIES");
   }
 
   if (!validMonthlyCap(env.AVEIRO_DEFAULT_REQUESTS_PER_MONTH)) {

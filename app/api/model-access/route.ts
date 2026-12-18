@@ -1,4 +1,5 @@
 import { modelAccessCatalog } from "@/lib/model-access-catalog";
+import { withBrowserCors } from "@/lib/browser-cors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
  * This endpoint intentionally does not expose credentials or mark candidates
  * as available for inference. The live chat route remains independent.
  */
-export async function GET() {
+async function getModelAccess() {
   return Response.json(
     {
       product: "Aveiro.ai",
@@ -23,3 +24,6 @@ export async function GET() {
     }
   );
 }
+
+export const GET = withBrowserCors(getModelAccess);
+export const OPTIONS = withBrowserCors(async () => new Response(null, { status: 204 }));

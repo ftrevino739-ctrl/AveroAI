@@ -1,6 +1,7 @@
 import { COMMUNITY_MODEL_PREFIX } from "@/lib/models";
 import { describeLiveCommunityModel } from "@/lib/community-model-catalog";
 import { getAvailableCommunityModels } from "@/lib/provider-registry";
+import { withBrowserCors } from "@/lib/browser-cors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
  * Proprietary APIs and arbitrary custom endpoints are intentionally not
  * surfaced as selectable providers.
  */
-export async function GET() {
+async function getProviders() {
   let modelIds: string[] = [];
   let registryAvailable = false;
   try {
@@ -42,3 +43,6 @@ export async function GET() {
     headers: { "Cache-Control": "no-store" }
   });
 }
+
+export const GET = withBrowserCors(getProviders);
+export const OPTIONS = withBrowserCors(async () => new Response(null, { status: 204 }));

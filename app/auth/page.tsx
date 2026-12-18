@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { apiFetch, appHref, forgetCsrfToken, rememberCsrfToken } from "@/lib/public-api";
 import "./auth.css";
 
 type Account = { id: string; email: string };
@@ -13,12 +14,6 @@ type RequestUsage = {
   periodStartsAt: string;
   periodEndsAt: string;
 };
-
-function readCookie(name: string): string {
-  const prefix = name + "=";
-  const item = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
-  return item ? item.slice(prefix.length) : "";
-}
 
 export default function AuthPage() {
   const router = useRouter();
@@ -43,7 +38,7 @@ export default function AuthPage() {
     // The token remains in the URL fragment: it is not sent in the initial HTTP request.
     if (fragment) window.history.replaceState(null, "", window.location.pathname + window.location.search);
 
-    fetch("/api/auth/session", { cache: "no-store" })
+    apiFetch("/api/auth/session", { cache: "no-store" })
       .then(async (response) => {
         if (!active || !response.ok) return;
         const data = await response.json();
@@ -64,7 +59,7 @@ export default function AuthPage() {
     let active = true;
     setUsageLoading(true);
     setUsageError("");
-    fetch("/api/account/usage", { cache: "no-store" })
+    apiFetch("/api/account/usage", { cache: "no-store" })
       .then(async (response) => {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "No se pudo consultar el uso.");
@@ -85,7 +80,7 @@ export default function AuthPage() {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/auth/request-link", {
+      const response = await apiFetch("/api/auth/request-link", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email })
@@ -104,13 +99,14 @@ export default function AuthPage() {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/verify", {
+      const response = await apiFetch("/api/auth/verify", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ token })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "El enlace no es válido o ha caducado.");
+      if (typeof data.csrfToken === "string") rememberCsrfToken(data.csrfToken);
       setAccount(data.user as Account);
       setToken("");
       router.replace("/");
@@ -125,15 +121,12 @@ export default function AuthPage() {
     setBusy(true);
     setError("");
     try {
-      const csrf = readCookie("__Host-aveiro_csrf");
-      const response = await fetch("/api/auth/logout", {
-        method: "POST",
-        headers: csrf ? { "X-Aveiro-CSRF": csrf } : {}
-      });
+      const response = await apiFetch("/api/auth/logout", { method: "POST" });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "No se pudo cerrar la sesión.");
       }
+      forgetCsrfToken();
       setAccount(null);
       setNotice("Has cerrado tu sesión.");
     } catch (reason) {
@@ -146,7 +139,7 @@ export default function AuthPage() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <a className="auth-brand" href="/">✳ <span>avero<span>ai</span></span></a>
+        <a className="auth-brand" href={appHref("/")}>✳ <span>avero<span>ai</span></span></a>
         <div className="auth-kicker">TU ESPACIO DE INTELIGENCIA</div>
         <h1>Accede a <em>AveiroAI.</em></h1>
         <p className="auth-lead">Entra desde tu navegador. No necesitas instalar nada ni aportar API keys personales.</p>
@@ -156,7 +149,7 @@ export default function AuthPage() {
             <div className="auth-status-dot" />
             <div><strong>Sesión activa</strong><span>{account.email}</span></div>
             <button type="button" onClick={logout} disabled={busy}>{busy ? "Cerrando…" : "Cerrar sesión"}</button>
-            <a className="auth-primary" href="/">Volver al chat</a>
+            <a className="auth-primary" href={appHref("/")}>Volver al chat</a>
             <section className="auth-usage">
               <div className="auth-usage-heading">
                 <strong>Uso mensual</strong>
@@ -214,7 +207,7 @@ export default function AuthPage() {
         {error && <div className="auth-error" role="alert">{error}</div>}
         <div className="auth-footer">
           <span>Liquid Glass · Multimodelo · Nodos remotos</span>
-          <a href="/">Volver al inicio</a>
+          <a href={appHref("/")}>Volver al inicio</a>
         </div>
       </section>
       <div className="auth-bottom">Las conversaciones permanecen en este dispositivo hasta que se diseñe y active una sincronización de nube independiente.</div>
