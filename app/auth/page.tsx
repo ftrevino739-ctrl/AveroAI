@@ -139,10 +139,9 @@ export default function AuthPage() {
   return (
     <main className="auth-shell">
       <section className="auth-card">
-        <a className="auth-brand" href={appHref("/")}>✳ <span>avero<span>ai</span></span></a>
-        <div className="auth-kicker">TU ESPACIO DE INTELIGENCIA</div>
-        <h1>Accede a <em>AveiroAI.</em></h1>
-        <p className="auth-lead">Entra desde tu navegador. No necesitas instalar nada ni aportar API keys personales.</p>
+        <a className="auth-brand" href={appHref("/")}>AveroAI</a>
+        <h1>Entra</h1>
+        <p className="auth-lead">Te enviamos un enlace al correo. No hace falta contraseña.</p>
 
         {checking ? <div className="auth-muted">Comprobando tu sesión…</div> : account ? (
           <div className="auth-account">
@@ -169,18 +168,16 @@ export default function AuthPage() {
                     <small>El periodo se renueva el {new Date(usage.periodEndsAt).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}.</small>
                   </>
                 ) : (
-                  <p className="auth-usage-muted">El límite mensual aún no está configurado. El chat permanecerá bloqueado hasta establecer un tope finito.</p>
+                  <p className="auth-usage-muted">El límite de uso todavía no está activo.</p>
                 )}
-              <p className="auth-usage-footnote">La medición fiable de tokens y los créditos están deshabilitados; no se realizan cargos estimados.</p>
             </section>
           </div>
         ) : token ? (
           <div className="auth-verify">
-            <div className="auth-lock">✳</div>
             <h2>Confirma tu acceso</h2>
             <p>El enlace se consumirá una sola vez al continuar. Por seguridad, abrir esta página no inicia sesión automáticamente.</p>
             <button className="auth-primary" type="button" onClick={verifyLink} disabled={busy}>
-              {busy ? "Verificando…" : "Continuar a AveiroAI"}
+              {busy ? "Verificando…" : "Continuar"}
             </button>
           </div>
         ) : (
@@ -206,11 +203,10 @@ export default function AuthPage() {
         {notice && <div className="auth-notice" role="status">{notice}</div>}
         {error && <div className="auth-error" role="alert">{error}</div>}
         <div className="auth-footer">
-          <span>Liquid Glass · Multimodelo · Nodos remotos</span>
-          <a href={appHref("/")}>Volver al inicio</a>
+          <span>El historial se guarda en este navegador.</span>
+          <a href={appHref("/")}>Volver al chat</a>
         </div>
       </section>
-      <div className="auth-bottom">Las conversaciones permanecen en este dispositivo hasta que se diseñe y active una sincronización de nube independiente.</div>
     </main>
   );
 }
