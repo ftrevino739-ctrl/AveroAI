@@ -1,8 +1,13 @@
 node_modules
 .next
 out
+.static-export-api-stash
 .env
 .env.local
 .env.*.local
 .DS_Store
 *.log
+community-worker/models/
+*.partial
+tsconfig.tsbuildinfo
+

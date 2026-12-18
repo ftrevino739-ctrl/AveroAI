@@ -1,0 +1,38 @@
+name: Publish GitHub Pages
+on:
+  push:
+    branches:
+      - feature/aveiro-community-compute-foundation
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: averoai-pages
+  cancel-in-progress: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Export the static frontend
+        env:
+          NEXT_PUBLIC_BASE_PATH: /AveroAI
+          NEXT_PUBLIC_AVERO_API_URL: ${{ vars.AVERO_API_URL != '' && vars.AVERO_API_URL || 'https://avero-ai-vert.vercel.app' }}
+        run: npm run export:pages
+      - name: Publish static files to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          test -f out/index.html
+          test -f out/auth/index.html
+          test -f out/.nojekyll
+          git -C out init -b gh-pages
+          git -C out config user.name "github-actions[bot]"
+          git -C out config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C out add --all
+          git -C out commit -m "Publish AveroAI static frontend"
+          git -C out push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
